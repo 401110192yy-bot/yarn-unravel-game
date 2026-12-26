@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>织个毛线 · 毛线消除小游戏</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="phone-frame">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top-left HUD: Gear Settings + 关卡:X (matches Video 1 & 2!) -->
+    <div id="hud-left">
+      <button id="btn-settings" class="gear-btn" title="设置" aria-label="设置">
+        <svg viewBox="0 0 44 44" width="38" height="38">
+          <defs>
+            <linearGradient id="gearGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#E7EEFF"/>
+              <stop offset="100%" stop-color="#B0BEE0"/>
+            </linearGradient>
+          </defs>
+          <path fill="url(#gearGrad)" stroke="#3D466E" stroke-width="2.6" stroke-linejoin="round"
+            d="M22 6l2.6 4.4 5.1-.8 1.2 5 4.8 1.9-1.5 4.9 3.2 4-3.7 3.6.9 5.1-5.1.5-2.1 4.7-4.8-2-4.8 2-2.1-4.7-5.1-.5.9-5.1-3.7-3.6 3.2-4-1.5-4.9 4.8-1.9 1.2-5 5.1.8z"/>
+          <circle cx="22" cy="22" r="6.8" fill="#97AEF2" stroke="#3D466E" stroke-width="2.6"/>
+        </svg>
+      </button>
+      <button id="btn-level-pill" class="level-pill" title="切换关卡">
+        <span id="level-pill-text">关卡:5</span>
+        <span class="caret">▾</span>
+      </button>
+    </div>
+
+    <!-- Top-right quick controls -->
+    <div id="hud-right">
+      <button id="btn-quick-levels" class="mini-pill-btn">选关</button>
+      <button id="btn-quick-restart" class="mini-pill-btn">重玩</button>
+    </div>
+
+    <!-- Toast banner -->
+    <div id="toast"></div>
+
+    <!-- Settings Modal -->
+    <div id="modal-settings" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title">游戏设置</div>
+        <div class="modal-sub" id="settings-level-info">当前：关卡 5 · 隐藏线团</div>
+        <div class="setting-row">
+          <span>背景音乐 (BGM)</span>
+          <button id="toggle-bgm" class="toggle-btn">开启</button>
+        </div>
+        <div class="setting-row">
+          <span>游戏音效 (SFX)</span>
+          <button id="toggle-sfx" class="toggle-btn">开启</button>
+        </div>
+        <div class="btn-stack" style="margin-top: 14px;">
+          <button id="btn-settings-levels" class="action-btn btn-blue">选择关卡 (共100关)</button>
+          <button id="btn-settings-restart" class="action-btn btn-primary">重新开始本关</button>
+          <button id="btn-settings-close" class="action-btn btn-secondary">继续游戏</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Selector Modal (10 Chapters x 10 Levels = 100 Levels) -->
+    <div id="modal-levels" class="modal-backdrop hidden">
+      <div class="modal-card wide-modal">
+        <div class="modal-title">选择关卡</div>
+        <div class="modal-sub" id="levels-progress-sub">10大主题章节 · 共100关（已通关 0/100）</div>
+        <div class="quick-jumps">
+          <button class="quick-jump-btn" data-jump="4">视频1·第5关</button>
+          <button class="quick-jump-btn" data-jump="5">视频2·第6关</button>
+          <button class="quick-jump-btn" data-jump="51">北欧·第52关</button>
+          <button class="quick-jump-btn" data-jump="99">终极·第100关</button>
+        </div>
+        <div id="chapter-tabs" class="chapter-tabs"></div>
+        <div id="chapter-header" class="chapter-header"></div>
+        <div id="level-grid" class="level-grid"></div>
+        <button id="btn-levels-close" class="action-btn btn-secondary">返回游戏</button>
+      </div>
+    </div>
+
+    <!-- Win Modal -->
+    <div id="modal-win" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="stars-row">★★★</div>
+        <div class="modal-title">关卡通过！</div>
+        <div class="modal-sub" id="win-level-name">隐藏线团 · 完美拆解</div>
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="stat-val" id="win-time">32s</div>
+            <div class="stat-lbl">通关用时</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="win-combo">3x</div>
+            <div class="stat-lbl">最高连消</div>
+          </div>
+        </div>
+        <div class="btn-stack">
+          <button id="btn-win-next" class="action-btn btn-primary">下一关</button>
+          <button id="btn-win-replay" class="action-btn btn-secondary">再玩一次</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lose / Revive Modal -->
+    <div id="modal-lose" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title" style="color: #d93848;">槽位已满！</div>
+        <div class="modal-sub">所有槽位都无法匹配底部毛线了，要拯救一下吗？</div>
+        <div class="btn-stack">
+          <button id="btn-lose-unlock" class="action-btn btn-blue">解锁额外槽位继续</button>
+          <button id="btn-lose-scissors" class="action-btn btn-primary">使用「一剪没」瞬间解围</button>
+          <button id="btn-lose-restart" class="action-btn btn-secondary">重新挑战本关</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="palette.js"></script>
+  <script src="levels.js"></script>
+  <script src="audio.js"></script>
+  <script src="renderer.js"></script>
+  <script src="game.js"></script>
+  <script>
+    (function () {
+      const frame = document.getElementById('phone-frame');
+      const canvas = document.getElementById('game-canvas');
+      const toastEl = document.getElementById('toast');
+      const levelPillText = document.getElementById('level-pill-text');
+
+      const modalSettings = document.getElementById('modal-settings');
+      const modalLevels = document.getElementById('modal-levels');
+      const modalWin = document.getElementById('modal-win');
+      const modalLose = document.getElementById('modal-lose');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      function hideModals() {
+        modalSettings.classList.add('hidden');
+        modalLevels.classList.add('hidden');
+        modalWin.classList.add('hidden');
+        modalLose.classList.add('hidden');
+      }
+
+      let activeChapterIdx = 0;
+
+      function renderLevelGrid(chapterIdx = activeChapterIdx) {
+        activeChapterIdx = Math.max(0, Math.min(window.YarnChapters.length - 1, chapterIdx));
+        const chapters = window.YarnChapters;
+        const ch = chapters[activeChapterIdx];
+        const total = window.YarnLevels.length;
+        document.getElementById('levels-progress-sub').textContent =
+          `10大主题章节 · 共${total}关（已通关 ${game.completedLevels.size}/${total}）`;
+
+        const tabsEl = document.getElementById('chapter-tabs');
+        tabsEl.innerHTML = '';
+        chapters.forEach((c, idx) => {
+          const btn = document.createElement('button');
+          btn.className = 'chapter-tab' + (idx === activeChapterIdx ? ' active' : '');
+          btn.textContent = `${c.range[0]}-${c.range[1]}`;
+          btn.addEventListener('click', () => {
+            game.audio.ensureContext();
+            renderLevelGrid(idx);
+          });
+          tabsEl.appendChild(btn);
+        });
+
+        // Count completed in this chapter
+        const [startId, endId] = ch.range;
+        let chDone = 0;
+        for (let id = startId; id <= endId; id++) {
+          if (game.completedLevels.has(id)) chDone++;
+        }
+        document.getElementById('chapter-header').innerHTML =
+          `<span>第 ${ch.id} 章 · ${ch.name}</span><span>本章节 ${chDone}/${endId - startId + 1}</span>`;
+
+        const gridEl = document.getElementById('level-grid');
+        gridEl.innerHTML = '';
+        for (let idx = startId - 1; idx < endId && idx < total; idx++) {
+          const lvl = window.YarnLevels[idx];
+          const card = document.createElement('div');
+          const isCur = idx === game.currentLevelIdx;
+          const isDone = game.completedLevels.has(lvl.id);
+          card.className = 'lvl-card' + (isCur ? ' current' : '') + (isDone ? ' done' : '');
+          card.innerHTML = `
+            <div class="lvl-num">
+              <span>第 ${lvl.id} 关</span>
+              ${lvl.badge ? `<span class="lvl-badge">${lvl.badge}</span>` : isDone ? '<span class="lvl-check">✓ 已通关</span>' : ''}
+            </div>
+            <div class="lvl-name">${lvl.title}</div>
+            <div class="lvl-sub">${lvl.subtitle} · ${lvl.columns.length}列</div>
+          `;
+          card.addEventListener('click', () => {
+            game.audio.ensureContext();
+            game.audio.playPick();
+            game.loadLevel(idx);
+          });
+          gridEl.appendChild(card);
+        }
+      }
+
+      const uiHooks = {
+        showToast,
+        hideModals,
+        onLevelChange(spec) {
+          levelPillText.textContent = `关卡:${spec.id}`;
+          document.getElementById('settings-level-info').textContent = `当前：关卡 ${spec.id} · ${spec.title}`;
+        },
+        showWinModal({ level, elapsedSec, maxCombo, hasNext }) {
+          document.getElementById('win-level-name').textContent = `关卡 ${level.id} · ${level.title}`;
+          document.getElementById('win-time').textContent = `${elapsedSec}s`;
+          document.getElementById('win-combo').textContent = `${Math.max(1, maxCombo)}x`;
+          const nextBtn = document.getElementById('btn-win-next');
+          nextBtn.textContent = hasNext ? `进入第 ${level.id + 1} 关` : '回到第 1 关';
+          modalWin.classList.remove('hidden');
+        },
+        showLoseModal({ hasLockedSlots, scissorsLeft }) {
+          const unlockBtn = document.getElementById('btn-lose-unlock');
+          const scisBtn = document.getElementById('btn-lose-scissors');
+          unlockBtn.style.display = hasLockedSlots ? 'block' : 'none';
+          scisBtn.textContent = scissorsLeft > 0 ? `使用「一剪没」拯救 (剩${scissorsLeft})` : '免费用「一剪没」拯救';
+          modalLose.classList.remove('hidden');
+        },
+      };
+
+      const game = new window.YarnGame(canvas, uiHooks);
+      window.__yarnGame = game;
+
+      function syncResize() {
+        const r = frame.getBoundingClientRect();
+        game.resize(Math.round(r.width), Math.round(r.height));
+      }
+      syncResize();
+      window.addEventListener('resize', syncResize);
+
+      // Wire UI buttons
+      document.getElementById('btn-settings').addEventListener('click', () => {
+        game.audio.ensureContext();
+        hideModals();
+        modalSettings.classList.remove('hidden');
+      });
+
+      const openLevels = () => {
+        game.audio.ensureContext();
+        hideModals();
+        const curChapter = Math.floor(game.currentLevelIdx / 10);
+        renderLevelGrid(curChapter);
+        modalLevels.classList.remove('hidden');
+      };
+      document.querySelectorAll('.quick-jump-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetIdx = Number(btn.getAttribute('data-jump'));
+          game.audio.ensureContext();
+          game.audio.playPick();
+          game.loadLevel(targetIdx);
+        });
+      });
+      document.getElementById('btn-level-pill').addEventListener('click', openLevels);
+      document.getElementById('btn-quick-levels').addEventListener('click', openLevels);
+      document.getElementById('btn-settings-levels').addEventListener('click', openLevels);
+
+      document.getElementById('btn-quick-restart').addEventListener('click', () => {
+        game.audio.ensureContext();
+        game.audio.playPick();
+        game.restartLevel();
+        showToast('已重新开始本关');
+      });
+
+      document.getElementById('btn-settings-restart').addEventListener('click', () => {
+        game.restartLevel();
+      });
+      document.getElementById('btn-settings-close').addEventListener('click', hideModals);
+      document.getElementById('btn-levels-close').addEventListener('click', hideModals);
+
+      const toggleBgm = document.getElementById('toggle-bgm');
+      const toggleSfx = document.getElementById('toggle-sfx');
+      toggleBgm.addEventListener('click', () => {
+        const next = !game.audio.bgmEnabled;
+        game.audio.setBgmEnabled(next);
+        toggleBgm.textContent = next ? '开启' : '关闭';
+        toggleBgm.classList.toggle('off', !next);
+      });
+      toggleSfx.addEventListener('click', () => {
+        const next = !game.audio.sfxEnabled;
+        game.audio.setSfxEnabled(next);
+        toggleSfx.textContent = next ? '开启' : '关闭';
+        toggleSfx.classList.toggle('off', !next);
+      });
+
+      document.getElementById('btn-win-next').addEventListener('click', () => {
+        game.nextLevel();
+      });
+      document.getElementById('btn-win-replay').addEventListener('click', () => {
+        game.restartLevel();
+      });
+
+      document.getElementById('btn-lose-unlock').addEventListener('click', () => {
+        game.unlockAnySlotForRevive();
+      });
+      document.getElementById('btn-lose-scissors').addEventListener('click', () => {
+        if (game.state.boosters.scissors <= 0) game.state.boosters.scissors = 1;
+        game.useScissors(true);
+      });
+      document.getElementById('btn-lose-restart').addEventListener('click', () => {
+        game.restartLevel();
+      });
+
+      game.start();
+    })();
+  </script>
+</body>
+</html>
