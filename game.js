@@ -352,16 +352,25 @@
         }
       }
 
-      // 3. Check board grid cells
+      // 3. Check board grid cells (forgiving hit-test for tall protruding 3D spools on touchscreens!)
       const { boardX, boardY, cellSize, gap } = L;
       const { boardRows, boardCols } = this.state.level;
       const step = cellSize + gap;
       const relX = x - boardX;
       const relY = y - boardY;
-      if (relX >= -6 && relY >= -14) {
-        const c = Math.floor(relX / step);
-        const r = Math.floor(relY / step);
-        if (r >= 0 && r < boardRows && c >= 0 && c < boardCols) {
+      if (relX >= -8 && relX <= boardCols * step + 8 && relY >= -cellSize * 0.48) {
+        const c = Math.max(0, Math.min(boardCols - 1, Math.floor(relX / step)));
+        let r = relY < 0 ? 0 : Math.floor(relY / step);
+        if (r >= 0 && r < boardRows) {
+          const cell = this.state.grid[r][c];
+          // If user tapped the tall top flange of a standing spool protruding into the empty cell above it
+          if (cell.type === 'empty' && r + 1 < boardRows) {
+            const below = this.state.grid[r + 1][c];
+            const fracInCell = (relY - r * step) / step;
+            if (below.type === 'spool' && below.active && fracInCell >= 0.45) {
+              r = r + 1;
+            }
+          }
           this.tapBoardCell(r, c);
         }
       }

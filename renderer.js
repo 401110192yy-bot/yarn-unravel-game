@@ -37,59 +37,86 @@
       this.stitchCache.clear();
     }
 
-    // Compute exact screen layout matching Video 1 (3-col loom, 5x5 grid) & Video 2 (11-col Penguin, 9x7 grid)
+    // Compute responsive mobile-first layout so bottom board & standing spools stay big and crystal clear
+    // even on shorter mobile browser viewports (e.g. 390x660 with Safari/WeChat bars)
     computeLayout(state) {
       const W = this.width;
       const H = this.height;
       const level = state.level;
       const numCols = level.columns.length;
-
-      // Vertical zones matching mobile 9:16 proportions
-      const topBarReserve = 0; // Loom touches very top edge just like videos!
-      const bottomBarH = Math.max(82, H * 0.115);
-      const dockH = Math.max(76, H * 0.105);
-
-      // Loom bottom depends on whether a tutorial banner is present or wide pixel art is shown
       const hasTutorial = state.showTutorial && !!level.tutorial;
       const isWideArt = numCols >= 7;
-      const loomBottomY = hasTutorial
-        ? H * 0.275
-        : isWideArt
-          ? H * 0.432
-          : H * 0.34;
 
-      const dockCenterY = hasTutorial
-        ? H * 0.42
-        : isWideArt
-          ? H * 0.518
-          : H * 0.435;
+      // 1. Compact bottom booster bar so board gets maximum space on phones
+      const btnH = Math.max(48, Math.min(56, Math.round(H * 0.072)));
+      const bottomBarH = btnH + Math.max(14, Math.min(20, Math.round(H * 0.024)));
 
-      const horizonY = dockCenterY + dockH * 0.56;
+      // 2. Dock 7-slot row (nearly edge-to-edge on narrow phones)
+      const totalSlots = 7;
+      const dockPadX = Math.max(10, Math.round(W * 0.028));
+      const dockGap = Math.max(4, Math.round(W * 0.012));
+      const slotSize = Math.floor(Math.min(50, (W - dockPadX * 2 - dockGap * (totalSlots - 1)) / totalSlots));
+      const dockTotalW = slotSize * totalSlots + dockGap * (totalSlots - 1);
+      const dockStartX = (W - dockTotalW) / 2;
+      const dockProgressSpace = 24; // 3-segment bar + % label below slot
+
+      // 3. Prioritize full-width, large, easily readable board cells on mobile!
+      const boardPadX = Math.max(10, Math.round(W * 0.028));
+      const boardAvailW = W - boardPadX * 2;
+      const gap = level.boardCols >= 8 ? 2.5 : level.boardCols >= 6 ? 3.5 : 5;
+      const maxCellCap = level.boardCols <= 5 ? 68 : level.boardCols <= 7 ? 56 : 48;
+      const idealCellByW = Math.floor(Math.min(maxCellCap, (boardAvailW - gap * (level.boardCols - 1)) / level.boardCols));
+      const idealBoardH = idealCellByW * level.boardRows + gap * (level.boardRows - 1);
+
+      // Minimum loom height so the knit tapestry / penguin always looks great
+      const minLoomH = hasTutorial
+        ? Math.max(155, H * 0.23)
+        : isWideArt
+          ? Math.max(195, H * 0.305)
+          : Math.max(175, H * 0.27);
+      const tutReserve = hasTutorial ? Math.min(72, Math.max(58, H * 0.088)) : 0;
+      const dockZoneH = slotSize + dockProgressSpace + 14;
+      const boardPadV = 18;
+
+      // Maximum vertical room available for the board while preserving minLoomH
+      const maxBoardAvailH = H - bottomBarH - minLoomH - tutReserve - dockZoneH - boardPadV;
+      let cellSize = idealCellByW;
+      if (idealBoardH > maxBoardAvailH) {
+        const cellByH = Math.floor((Math.max(170, maxBoardAvailH) - gap * (level.boardRows - 1)) / level.boardRows);
+        cellSize = Math.max(26, Math.min(idealCellByW, cellByH));
+      }
+
+      const boardW = cellSize * level.boardCols + gap * (level.boardCols - 1);
+      const boardH = cellSize * level.boardRows + gap * (level.boardRows - 1);
+      const boardX = (W - boardW) / 2;
+
+      // Distribute leftover vertical space nicely between loom and gentle breathing room
+      const totalUsedWithoutExtraLoom = minLoomH + tutReserve + dockZoneH + boardH + boardPadV + bottomBarH;
+      const extraH = Math.max(0, H - totalUsedWithoutExtraLoom);
+
+      const loomBottomY = minLoomH + extraH * (isWideArt ? 0.68 : 0.45);
+      const dockY = loomBottomY + tutReserve + (hasTutorial ? 10 : Math.max(10, Math.min(20, extraH * 0.14 + 10)));
+      const horizonY = dockY + slotSize + dockProgressSpace + 3;
+      const boardAvailTop = horizonY + 12;
+      const boardAvailBottom = H - bottomBarH - 8;
+      const boardY = boardAvailTop + Math.max(2, (boardAvailBottom - boardAvailTop - boardH) * 0.42);
 
       // Loom dimensions
       const railW = Math.max(7, Math.min(11, W * 0.023));
       let loomInnerW;
       if (numCols <= 3) {
-        loomInnerW = Math.min(W * 0.37, 165);
+        loomInnerW = Math.min(W * 0.39, 172);
       } else if (numCols <= 7) {
-        loomInnerW = Math.min(W * 0.68, 300);
+        loomInnerW = Math.min(W * 0.70, 308);
       } else {
-        loomInnerW = Math.min(W * 0.76, 336);
+        loomInnerW = Math.min(W * 0.78, 344);
       }
       const blockW = loomInnerW / numCols;
-      // Knit block aspect ratio: taller slightly on narrow 3-col, nearly square on pixel-art penguins
-      const blockH = numCols <= 3 ? blockW * 0.86 : blockW * 1.04;
+      // Scale knit block height gracefully if loom height is tighter on short mobile screens
+      const rawBlockH = numCols <= 3 ? blockW * 0.86 : blockW * 1.02;
+      const maxFitBlockH = isWideArt ? (loomBottomY / 10.6) : rawBlockH;
+      const blockH = Math.max(blockW * 0.76, Math.min(rawBlockH, maxFitBlockH));
       const loomX = (W - loomInnerW) / 2;
-
-      // Dock 7-slot row
-      const totalSlots = 7;
-      const dockPadX = Math.max(14, W * 0.045);
-      const dockGap = Math.max(5, W * 0.015);
-      const maxSlotSize = Math.min(48, (W - dockPadX * 2 - dockGap * (totalSlots - 1)) / totalSlots);
-      const slotSize = Math.floor(maxSlotSize);
-      const dockTotalW = slotSize * totalSlots + dockGap * (totalSlots - 1);
-      const dockStartX = (W - dockTotalW) / 2;
-      const dockY = dockCenterY - slotSize * 0.54;
 
       const slotRects = [];
       for (let i = 0; i < totalSlots; i++) {
@@ -103,39 +130,22 @@
         });
       }
 
-      // Spool board grid dimensions
-      const boardAvailTop = horizonY + 14;
-      const boardAvailBottom = H - bottomBarH - 14;
-      const boardAvailH = Math.max(160, boardAvailBottom - boardAvailTop);
-      const boardAvailW = W - Math.max(24, W * 0.075);
-
-      const gap = level.boardCols >= 8 ? 3 : 5;
-      const cellByW = (boardAvailW - gap * (level.boardCols - 1)) / level.boardCols;
-      const cellByH = (boardAvailH - gap * (level.boardRows - 1)) / level.boardRows;
-      const cellSize = Math.floor(Math.min(cellByW, cellByH, 58));
-
-      const boardW = cellSize * level.boardCols + gap * (level.boardCols - 1);
-      const boardH = cellSize * level.boardRows + gap * (level.boardRows - 1);
-      const boardX = (W - boardW) / 2;
-      const boardY = boardAvailTop + (boardAvailH - boardH) * 0.32;
-
       // Tutorial banner rect (between loom and dock)
-      const tutW = Math.min(W * 0.56, 238);
-      const tutH = Math.min(72, Math.max(58, (dockY - loomBottomY) * 0.78));
+      const tutW = Math.min(W * 0.64, 248);
+      const tutH = Math.min(68, Math.max(52, (dockY - loomBottomY) * 0.80));
       const tutRect = {
         x: (W - tutW) / 2,
-        y: loomBottomY + (dockY - loomBottomY - tutH) * 0.45,
+        y: loomBottomY + (dockY - loomBottomY - tutH) * 0.48,
         w: tutW,
         h: tutH,
       };
 
       // Bottom 3 booster buttons
-      const btnW = Math.min(104, (W - 56) / 3);
-      const btnH = 58;
-      const btnGap = Math.min(18, (W - btnW * 3 - 28) / 2);
+      const btnW = Math.min(108, (W - 44) / 3);
+      const btnGap = Math.min(16, (W - btnW * 3 - 24) / 2);
       const btnTotalW = btnW * 3 + btnGap * 2;
       const btnStartX = (W - btnTotalW) / 2;
-      const btnY = H - bottomBarH + (bottomBarH - btnH) * 0.34;
+      const btnY = H - bottomBarH + (bottomBarH - btnH) * 0.35;
       const boosterRects = [0, 1, 2].map((i) => ({
         x: btnStartX + i * (btnW + btnGap),
         y: btnY,
@@ -146,7 +156,7 @@
       this.layout = {
         W,
         H,
-        topBarReserve,
+        topBarReserve: 0,
         loomX,
         loomInnerW,
         loomBottomY,
@@ -693,7 +703,7 @@
     }
 
     drawFlatSpool(ctx, cx, cy, cellSize, cell, isHinted) {
-      const r = cellSize * 0.37;
+      const r = cellSize * 0.415;
       let ox = 0;
       if (cell.shakeAnim > 0) {
         ox = Math.sin(cell.shakeAnim * Math.PI * 6) * 4 * cell.shakeAnim;
@@ -703,41 +713,45 @@
 
       if (cell.hidden) {
         // Grey mystery '?' flat disc
-        ctx.fillStyle = 'rgba(30, 35, 65, 0.22)';
+        ctx.fillStyle = 'rgba(30, 35, 65, 0.25)';
         ctx.beginPath();
         ctx.arc(0, 2.5, r, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#585F75';
+        ctx.fillStyle = '#535A70';
         ctx.beginPath();
-        ctx.arc(0, 1.4, r, 0, Math.PI * 2);
+        ctx.arc(0, 1.5, r, 0, Math.PI * 2);
         ctx.fill();
 
         const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
-        g.addColorStop(0, '#9098B0');
-        g.addColorStop(1, '#6C738B');
+        g.addColorStop(0, '#939BB5');
+        g.addColorStop(1, '#68708A');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(0, -0.8, r * 0.96, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#2F3447';
-        ctx.font = `900 ${Math.round(r * 1.15)}px "PingFang SC", sans-serif`;
+        ctx.strokeStyle = 'rgba(38, 42, 64, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#252A3B';
+        ctx.font = `900 ${Math.round(r * 1.22)}px "PingFang SC", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('?', 0, 0.5);
       } else {
         const pal = PALETTE[cell.color] || PALETTE.red;
         // Soft recessed shadow
-        ctx.fillStyle = 'rgba(30, 35, 70, 0.22)';
+        ctx.fillStyle = 'rgba(26, 30, 62, 0.26)';
         ctx.beginPath();
-        ctx.arc(0, 2.5, r, 0, Math.PI * 2);
+        ctx.arc(0, 2.6, r, 0, Math.PI * 2);
         ctx.fill();
 
         // Dark 3D rim
         ctx.fillStyle = pal.dark;
         ctx.beginPath();
-        ctx.arc(0, 1.5, r, 0, Math.PI * 2);
+        ctx.arc(0, 1.6, r, 0, Math.PI * 2);
         ctx.fill();
 
         // Top rounded dome
@@ -750,9 +764,16 @@
         ctx.arc(0, -0.8, r * 0.95, 0, Math.PI * 2);
         ctx.fill();
 
+        // Crisp subtle rim contour so white/light discs pop sharply on white ceramic tiles
+        ctx.strokeStyle = pal.deep;
+        ctx.globalAlpha = cell.color === 'white' ? 0.55 : 0.32;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
         // Subtle crisp inner highlight arc
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-        ctx.lineWidth = Math.max(1.2, r * 0.12);
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+        ctx.lineWidth = Math.max(1.3, r * 0.13);
         ctx.beginPath();
         ctx.arc(0, -0.8, r * 0.68, -Math.PI * 0.85, -Math.PI * 0.25);
         ctx.stroke();
@@ -773,22 +794,22 @@
       const pal = PALETTE[cell.color] || PALETTE.red;
       const pop = cell.popAnim || 0;
       const bounceScale = pop > 0 ? 1 + Math.sin(pop * Math.PI) * 0.26 : 1;
-      const idleBob = Math.sin(nowSec * 3.2 + cx * 0.05) * 1.1;
+      const idleBob = Math.sin(nowSec * 3.2 + cx * 0.05) * 1.2;
 
       ctx.save();
       ctx.translate(cx, cy + idleBob);
       ctx.scale(bounceScale, bounceScale);
 
-      // Draw authentic 3D empty yarn bobbin standing tall!
-      this.drawBobbin3D(ctx, 0, 1, cellSize * 0.36, cellSize * 0.74, pal, 0, 0);
+      // Tall, chunky, unmistakable 3D standing yarn pillar rising proud above its tile!
+      this.drawBobbin3D(ctx, 0, -cellSize * 0.04, cellSize * 0.43, cellSize * 0.98, pal, 0, 0);
 
       // Golden pulse ring + bouncing indicator if hinted
       if (isHinted) {
         const pulse = 0.6 + 0.4 * Math.sin(nowSec * 8);
         ctx.strokeStyle = `rgba(255, 224, 60, ${pulse})`;
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 3.4;
         ctx.beginPath();
-        ctx.arc(0, -4, cellSize * 0.48 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(0, -cellSize * 0.14, cellSize * 0.54 + pulse * 3, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -797,25 +818,28 @@
 
     // Core 3D Bobbin / Spool renderer used on board (fill=0) AND in dock (fill=0..1 winding yarn!)
     drawBobbin3D(ctx, x, y, rx, bodyH, pal, fillFrac = 0, spinPhase = 0) {
-      const ry = rx * 0.56;
-      const bottomY = y + bodyH * 0.18;
-      const topY = bottomY - bodyH * 0.62;
-      const coreRx = rx * 0.52;
+      const ry = rx * 0.54;
+      const bottomY = y + bodyH * 0.24;
+      const topY = bottomY - bodyH * 0.66;
+      const coreRx = rx * 0.56;
 
       ctx.save();
       ctx.translate(x, 0);
 
       // 1. Cast shadow beneath bobbin
-      ctx.fillStyle = 'rgba(20, 24, 52, 0.28)';
+      ctx.fillStyle = 'rgba(18, 22, 48, 0.34)';
       ctx.beginPath();
-      ctx.ellipse(0, bottomY + ry * 0.55, rx * 1.02, ry * 0.85, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, bottomY + ry * 0.58, rx * 1.06, ry * 0.88, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Bottom flange thickness + rim
+      // 2. Bottom flange thickness + rim (with crisp dark outline for mobile legibility)
       ctx.fillStyle = pal.deep;
       ctx.beginPath();
-      ctx.ellipse(0, bottomY + 3.2, rx, ry, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, bottomY + 3.4, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(20, 24, 46, 0.5)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
 
       ctx.fillStyle = pal.flangeDark;
       ctx.beginPath();
@@ -824,20 +848,30 @@
 
       ctx.fillStyle = pal.flange;
       ctx.beginPath();
-      ctx.ellipse(0, bottomY - 0.5, rx * 0.96, ry * 0.92, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, bottomY - 0.6, rx * 0.96, ry * 0.92, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Central spindle core (plastic post)
+      // 3. Central spindle core (bold 3D plastic column!)
       const coreGrad = ctx.createLinearGradient(-coreRx, 0, coreRx, 0);
       coreGrad.addColorStop(0, pal.dark);
-      coreGrad.addColorStop(0.38, pal.light);
-      coreGrad.addColorStop(0.7, pal.main);
+      coreGrad.addColorStop(0.36, pal.light);
+      coreGrad.addColorStop(0.68, pal.main);
       coreGrad.addColorStop(1, pal.deep);
       ctx.fillStyle = coreGrad;
       ctx.fillRect(-coreRx, topY, coreRx * 2, bottomY - topY);
 
+      // Crisp left/right column outlines so stem reads sharply on small phone screens
+      ctx.strokeStyle = 'rgba(20, 24, 46, 0.45)';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(-coreRx, topY);
+      ctx.lineTo(-coreRx, bottomY);
+      ctx.moveTo(coreRx, topY);
+      ctx.lineTo(coreRx, bottomY);
+      ctx.stroke();
+
       // Subtle vertical ribs on empty spindle
-      ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+      ctx.strokeStyle = 'rgba(0,0,0,0.14)';
       ctx.lineWidth = 1;
       for (let k = -1; k <= 1; k++) {
         ctx.beginPath();
@@ -913,8 +947,11 @@
         // Flange underside rim
         ctx.fillStyle = pal.deep;
         ctx.beginPath();
-        ctx.ellipse(0, topFlangeY + 2.4, rx, ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, topFlangeY + 2.6, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(20, 24, 46, 0.52)';
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
 
         // Flange main face
         const topGrad = ctx.createRadialGradient(-rx * 0.3, topFlangeY - ry * 0.3, rx * 0.08, 0, topFlangeY, rx);
@@ -925,6 +962,9 @@
         ctx.beginPath();
         ctx.ellipse(0, topFlangeY, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(20, 24, 46, 0.36)';
+        ctx.lineWidth = 1.05;
+        ctx.stroke();
 
         // Inner center bobbin hole
         ctx.fillStyle = pal.deep;
@@ -1031,7 +1071,7 @@
       // Count number (bold white with dark lavender-navy outline, disappears at 0!)
       const remain = cell.queue.length;
       if (remain > 0) {
-        const fontSize = Math.round(cellSize * 0.46);
+        const fontSize = Math.round(cellSize * 0.52);
         ctx.font = `900 ${fontSize}px "Arial Rounded MT Bold", "PingFang SC", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';

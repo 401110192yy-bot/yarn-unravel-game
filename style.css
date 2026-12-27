@@ -21,8 +21,8 @@ body {
 
 #phone-frame {
   position: relative;
-  width: min(100vw, 440px);
-  height: min(100dvh, 880px);
+  width: min(100vw, 480px);
+  height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
   background: #353057;
